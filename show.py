@@ -42,6 +42,7 @@ VARIATIONS = {
     "rsil": [{"width": 1.0, "length": 10.0}],
     "rppd": [{"width": 0.8, "length": 20.0}],
     "rhigh": [{"width": 1.4, "length": 50.0}],
+    "lvsres": [{"width": 7.2, "length": 2.0, "layer": "TopMetal2"}, {}],
     # passives
     # all six models: the diodes carry PAD/VDD/VSS, the clamps VSS/VDD
     "esd": [

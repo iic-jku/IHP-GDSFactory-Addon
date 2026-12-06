@@ -7,7 +7,7 @@ pdk_root = os.environ.get("PDK_ROOT", "/foss/pdks")
 sys.path.append(f"{pdk_root}/ihp-sg13g2/libs.tech/klayout/python")
 sys.path.append(f"{pdk_root}/ihp-sg13g2/libs.tech/klayout/python/pycell4klayout-api/source/python/")
 
-from typing import Literal
+from typing import Literal, get_args
 
 import gdsfactory as gf
 from sg13g2_pycell_lib.ihp.rhigh_code import rhigh as rhighIHP
@@ -381,5 +381,87 @@ def rsil(
         ports_on_short_side=False,
     )
     c.info["R"] = R
+
+    return c
+
+
+LvsresLayer = Literal["Metal1", "Metal2", "Metal3", "Metal4", "Metal5", "TopMetal1", "TopMetal2"]
+
+
+@gf.cell
+def lvsres(
+    width: float = 5,
+    length: float = 1,
+    layer: LvsresLayer = "Metal1",
+) -> gf.Component:
+    """Create a metal resistor (lvsres) that splits a metal net for LVS.
+
+    LVS extracts it as `lvsres layer=<layer>` with its width and length, so a
+    coil, a line or a microstrip network splits into nets that LVS can tell
+    apart. It has no SPICE model. The layout is the one of the lvsres PCell:
+    the body on the metal with its resistor marker (<metal>/29), and 0.2 um of
+    metal with a pin at each end.
+
+    Ports e1 (west) and e2 (east) sit at the outer ends of the pins and are as
+    wide as the resistor, so it goes in line into a trace of its width. The
+    trace has to end at the ports: where it overlaps the body, Magic extracts
+    a shorter resistor and Netgen reports a property error, while KLayout
+    still matches.
+
+    Needs a PDK with the lvsres PyCell (sg13g2_pycell_lib.ihp.lvsres_code),
+    that is iic-jku/IHP-Open-PDK#81. It carries IHP-GmbH/IHP-Open-PDK#1121,
+    which is not in IHP-GmbH dev yet, and draws the length exactly on the
+    5 nm grid and has LVS compare it.
+
+    Args:
+        width: Width of the resistor across the current in micrometers, a
+            multiple of 0.01 um (the ports need an even width in nm).
+        length: Length of the resistor body along the current in micrometers,
+            on the 5 nm grid.
+        layer: Metal layer of the resistor.
+
+    Returns:
+        gdsfactory.Component: The metal resistor layout.
+    """
+    if layer not in get_args(LvsresLayer):
+        raise ValueError(f"lvsres: layer {layer!r} is none of {', '.join(get_args(LvsresLayer))}")
+    if width <= 0 or length <= 0:
+        raise ValueError(f"lvsres: width and length must be positive, got width={width}, length={length}")
+    if abs(width * 100 - round(width * 100)) > 1e-6:
+        raise ValueError(f"lvsres: width={width} um is no multiple of 0.01 um, the ports need an even width in nm")
+    if abs(length * 200 - round(length * 200)) > 1e-6:
+        raise ValueError(f"lvsres: length={length} um is off the 5 nm grid")
+
+    # imported here, so that the other cells still load from a PDK without lvsres
+    try:
+        from sg13g2_pycell_lib.ihp.lvsres_code import lvsres as lvsresIHP
+    except ModuleNotFoundError as err:
+        raise ModuleNotFoundError(
+            "lvsres needs a PDK with the lvsres PyCell (sg13g2_pycell_lib.ihp.lvsres_code), "
+            "that is iic-jku/IHP-Open-PDK#81 or a later IIC-OSIC-TOOLS image that contains it"
+        ) from err
+
+    params = {
+        "layer": layer,
+        "width": width * 1e-6,  # um to m
+        "length": length * 1e-6,  # um to m
+    }
+    c = generate_gf_from_ihp(cell_name="lvsres", cell_params=params, function_name=lvsresIHP())
+
+    # ports at the two ends of the drawn metal, the body runs along x
+    metal = getattr(tech.LAYER, f"{layer}drawing")
+    box = c.dbbox(gf.get_layer(metal))
+    for name, x, orientation in (("e1", box.left, 180), ("e2", box.right, 0)):
+        c.add_port(
+            name=name,
+            center=(x, box.center().y),
+            width=box.height(),
+            orientation=orientation,
+            layer=metal,
+            port_type="electrical",
+        )
+    c.info["width"] = width
+    c.info["length"] = length
+    c.info["layer"] = layer
 
     return c
