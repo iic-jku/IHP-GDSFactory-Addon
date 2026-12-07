@@ -910,7 +910,9 @@ def cmd_loss(args):
         title = f"Loss vs width  @ {tag}  (single line, L = {L:g} um, port launch NOT de-embedded)"
         tag += f"_single{L:g}um"
     else:
-        e = _collect_loss_two_length(args.paths, args.freq, args.length1_um, args.length2_um, eval_freq_ghz=args.eval_freq)
+        e = _collect_loss_two_length(
+            args.paths, args.freq, args.length1_um, args.length2_um, eval_freq_ghz=args.eval_freq
+        )
         title = f"Conductor+dielectric loss vs width  @ {tag}  (two-length de-embedded)"
     if args.eval_freq is not None and args.freq and abs(args.eval_freq - args.freq) > 1e-6:
         tag += f"_from{args.freq:g}GHz"

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 requires = ["setuptools", "wheel", "ruff"]
 
 [project]
-authors = [{name = "David Kellerer-Pirklbauer"}, {name = "Simon Dorrer"}]
+authors = [{ name = "David Kellerer-Pirklbauer" }, { name = "Simon Dorrer" }]
 classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
@@ -18,7 +18,7 @@ dependencies = [
 ]
 description = "GDSFactory Addon for the IHP Open-PDK"
 keywords = ["python"]
-license = {file = "LICENSE"}
+license = { file = "LICENSE" }
 name = "ihp"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
