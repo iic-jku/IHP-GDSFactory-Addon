@@ -39,6 +39,7 @@ For a detailed implementation status, have a look at the [PCell checklist](KLayo
 - [x] Embedded microstrip
 - [x] Edge-coupled microstrip
 - [x] 90°-bend microstrip
+- [x] Metal line with an `lvsres` in it, which splits its net for LVS (`straight_lvsres`)
 
 ### RF devices
 

@@ -67,6 +67,8 @@ VARIATIONS = {
     # transmission lines: both need width or Z0, they have no usable default
     "tline": [{"width": 7.2}, {"Z0": 50}],
     "tline_corner": [{"width": 7.2}],
+    # a metal line with an lvsres in it, needs a PDK with the lvsres PyCell
+    "straight_lvsres": [{"length": 20, "width": 7.2, "lvsres_length": 2}, {"cross_section": "metal1_routing"}],
     # transistors
     # w is the TOTAL width and the per-finger minimum scales with ng,
     # so a multi-finger variation has to widen w along with it

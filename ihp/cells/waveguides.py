@@ -2,12 +2,14 @@
 
 import warnings
 from math import exp, log, sqrt
+from typing import get_args
 
 import gdsfactory as gf
 from gdsfactory.cross_section import port_names_electrical, port_types_electrical
 from gdsfactory.typings import CrossSectionSpec, LayerSpec
 
 from .. import tech
+from .resistors import LvsresLayer, lvsres
 
 
 def _get_stack_geometry(
@@ -272,6 +274,91 @@ def straight_metal(
         width: width of the waveguide. If None, it will use the width of the cross_section.
     """
     return gf.c.straight(length=length, cross_section=cross_section, width=width, npoints=2)
+
+
+@gf.cell
+def straight_lvsres(
+    length: float = 10,
+    cross_section: CrossSectionSpec = "metal_routing",
+    width: float | None = None,
+    lvsres_length: float = 1,
+) -> gf.Component:
+    """Returns a straight metal line with an lvsres in its middle.
+
+    The lvsres splits the line into two nets for LVS, for example the feeds
+    of a microstrip network that is one metal net at DC, and the line keeps
+    its outline: the resistor is as wide as the line, and the two pieces of
+    the line end at its ports, so its metal fills the gap between them. The
+    drawn metal is that of a straight of the same length, plus the resistor
+    marker (<metal>/29) and the pins of the lvsres.
+
+    The first piece is half of the line next to the resistor, rounded down
+    to the 5 nm grid, and the second piece takes the rest. The line has to be
+    at least 10 nm longer than the resistor with its pins. Needs a PDK with
+    the lvsres PyCell, see lvsres.
+
+    Args:
+        length: length of the line with the resistor in it (um).
+        cross_section: metal cross-section of the line, a single section on
+            Metal1 to TopMetal2 with the electrical ports e1 and e2 (CrossSection,
+            string or dict). Cladding sections and bbox layers are refused,
+            since they would be missing along the resistor.
+        width: width of the line and the resistor (um), a multiple of 0.01 um.
+            If None, it will use the width of the cross_section.
+        lvsres_length: length of the resistor body along the line (um), on
+            the 5 nm grid. Each end of the body adds 0.2 um of metal with a pin.
+    """
+    xs = gf.get_cross_section(cross_section)
+    if len(xs.sections) != 1 or xs.bbox_layers:
+        raise ValueError(
+            f"straight_lvsres: the cross-section has {len(xs.sections)} sections and "
+            f"{len(xs.bbox_layers or ())} bbox layers, only a single metal section can run through the resistor"
+        )
+    port_names = tuple(xs.sections[0].port_names)
+    if port_names != ("e1", "e2"):
+        raise ValueError(
+            f"straight_lvsres: the cross-section has the ports {port_names}, "
+            "the lvsres connects to the electrical ports e1 and e2"
+        )
+    metal = gf.get_layer(xs.layer)
+    layer = next(
+        (name for name in get_args(LvsresLayer) if gf.get_layer(getattr(tech.LAYER, f"{name}drawing")) == metal),
+        None,
+    )
+    if layer is None:
+        raise ValueError(
+            f"straight_lvsres: the cross-section is on {metal!r}, the lvsres needs one of "
+            f"{', '.join(get_args(LvsresLayer))}"
+        )
+    width = xs.width if width is None else width
+
+    c = gf.Component()
+    res = lvsres(width=width, length=lvsres_length, layer=layer)
+    res_span = res.ports["e2"].dcenter[0] - res.ports["e1"].dcenter[0]  # the body and the metal of its two pins
+    # in integer nm, so that a length on the grid is split exactly
+    grid = round(tech.nm * 1000)
+    rest = round(length * 1000) - round(res_span * 1000)
+    first = rest // 2 // grid * grid
+    second = rest - first
+    if first <= 0 or second <= 0:
+        raise ValueError(
+            f"straight_lvsres: length={length} um leaves no line next to the resistor, "
+            f"which with its pins is {res_span:.3f} um long"
+        )
+
+    line_1 = c << straight(length=first / 1000, cross_section=cross_section, width=width)
+    res_ref = c << res
+    res_ref.connect("e1", line_1.ports["e2"])
+    line_2 = c << straight(length=second / 1000, cross_section=cross_section, width=width)
+    line_2.connect("e1", res_ref.ports["e2"])
+    c.add_port("e1", port=line_1.ports["e1"])
+    c.add_port("e2", port=line_2.ports["e2"])
+    c.info["length"] = length
+    c.info["width"] = width
+    c.info["lvsres_length"] = lvsres_length
+    c.info["layer"] = layer
+
+    return c
 
 
 ####################
