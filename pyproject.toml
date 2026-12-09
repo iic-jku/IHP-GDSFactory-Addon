@@ -22,7 +22,7 @@ license = { file = "LICENSE" }
 name = "ihp"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
-version = "0.1.2"
+version = "0.2.0"
 
 [project.optional-dependencies]
 dev = [
