@@ -12,6 +12,7 @@ from typing import Literal
 import gdsfactory as gf
 from sg13g2_pycell_lib.ihp.esd_code import esd as esdIHP
 from sg13g2_pycell_lib.ihp.guard_ring_code import guard_ring as guardringIHP
+from sg13g2_pycell_lib.ihp.isolbox_code import isolbox as isolboxIHP
 from sg13g2_pycell_lib.ihp.NoFillerStack_code import NoFillerStack as no_filler_stackIHP
 from sg13g2_pycell_lib.ihp.ntap1_code import ntap1 as ntap1IHP
 from sg13g2_pycell_lib.ihp.ptap1_code import ptap1 as ptap1IHP
@@ -393,4 +394,101 @@ def no_filler_stack(
         cell_params=params,
         function_name=no_filler_stackIHP(),
     )
+    return c
+
+
+@gf.cell
+def isolbox(
+    width: float = 3.6,
+    length: float = 3.6,
+    wellWidth: Literal["1.05u", "1.5u"] = "1.05u",
+    pwellBlockWidth: float = 0,
+    contactRing: Literal["nil", "U", "O"] = "nil",
+    diodeLayer: Literal["t", "nil"] = "t",
+) -> gf.Component:
+    """Create an isolation box layout.
+
+    This function generates a parametric isolation box, an N-well ring with an
+    N-buried layer below that isolates the P-well inside from the substrate.
+    An optional PWellBlock ring around the box raises the breakdown voltage,
+    which is reported as `component.info['Bv']`.
+
+    Larger boxes are not clean in the full KLayout DRC, due to the PyCell: at
+    15x10um it reports NW.d with wellWidth '1.05u', and LU.d with contactRing
+    'U'. At 6x10um it is clean.
+
+    Args:
+        width: Outer width of the N-well ring in micrometers.
+        length: Outer length of the N-well ring in micrometers.
+        wellWidth: Width of the N-well ring. Options:
+            - '1.05u': Box of at least 3.6 um, without PWellBlock ring.
+            - '1.5u': Box of at least 4.5 um.
+        pwellBlockWidth: Width of the PWellBlock ring in micrometers, 0 (no ring) or 0.62..10.
+        contactRing: Contacts and Metal1 on the N-well ring. Options:
+            - 'nil': No contacts.
+            - 'U': Contacts on three sides, open at the top.
+            - 'O': Contacts on all four sides.
+        diodeLayer: Include the diode layer, needed by LVS. Options: 't' (add layer), 'nil' (no layer).
+
+    Returns:
+        gdsfactory.Component: The generated isolation box layout, with port 'I'
+        (left, N-well ring) on Metal1, or on Activ without contacts.
+
+    Raises:
+        ValueError: If a dimension is outside the limits, or a PWellBlock ring
+            is combined with wellWidth '1.05u'.
+    """
+    # the limits and the breakdown voltage are those of the GUI callback (isolbox_cb.tcl)
+    lo = {"1.05u": 3.6, "1.5u": 4.5}[wellWidth]
+    hi = tech_num("isolbox_maxLW", 1e6)
+    check_limits(
+        "isolbox",
+        [("width", width, lo, hi, "um"), ("length", length, lo, hi, "um")],
+    )
+    Bv = 10.8
+    if pwellBlockWidth != 0:
+        if wellWidth == "1.05u":
+            raise ValueError("isolbox: a PWellBlock ring needs wellWidth '1.5u'")
+        check_limits("isolbox", [("pwellBlockWidth", pwellBlockWidth, 0.62, 10, "um")])
+        Bv = 64.24 - 68.59 * 0.56491**pwellBlockWidth
+
+    area = width * length
+    perimeter = 2 * (width + length)
+    params = {
+        "cdf_version": tech.techParams["CDFVersion"],  # not read by IHP code
+        "Display": "Selected",  # not read by IHP code
+        "model": tech.techParams["isolbox_model"],  # not read by IHP code
+        "l": length * 1e-6,  # um to m
+        "w": width * 1e-6,  # um to m
+        "wellwidth": wellWidth,  # eng-format string, e.g. "1.05u"
+        "diode_layer": diodeLayer,
+        "cont_ring": contactRing,
+        "calculate": "Bv",  # only read by the GUI callback, inert here
+        "pwell_w": pwellBlockWidth * 1e-6,  # um to m
+        "Bv": Bv,  # not read by IHP code
+        "a": area * 1e-12,  # not read by IHP code
+        "p": perimeter * 1e-6,  # not read by IHP code
+        "aw": area * 1e-12,  # inner area, not read by IHP code
+        "pw": perimeter * 1e-6,  # inner perimeter, not read by IHP code
+        "Wmin": lo * 1e-6,  # not read by IHP code
+        "Lmin": lo * 1e-6,  # not read by IHP code
+        "bn": "sub!",  # not read by IHP code
+    }
+
+    c = generate_gf_from_ihp(cell_name="isolbox", cell_params=params, function_name=isolboxIHP())
+
+    # add ports to the component
+    # the PyCell has a pin on Activ only, so with contacts the port is derived from the Metal1 ring
+    layer = tech.LAYER.Activpin if contactRing == "nil" else tech.LAYER.Metal1drawing
+    box = c.dbbox(gf.get_layer(layer))
+    c.add_port(
+        name="I",
+        center=(box.left, gf.snap.snap_to_grid(box.center().y)),
+        width=gf.snap.snap_to_grid2x(box.height()),  # port widths must be even DBU multiples
+        orientation=180,
+        layer=layer,
+        port_type="electrical",
+    )
+    c.info["Bv"] = Bv
+
     return c
