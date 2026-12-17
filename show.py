@@ -19,9 +19,6 @@ import gdsfactory as gf
 import ihp
 from ihp import tech
 
-# Registered by get_cells but a helper rather than a layout cell.
-SKIP = {"generate_gf_from_ihp"}
-
 # Variations worth looking at. Any registered cell not listed here is built
 # once with its defaults. The entries carry over the examples that used to live
 # in the per-module __main__ blocks.
@@ -38,6 +35,8 @@ VARIATIONS = {
         {"mmin": 2, "mmax": 4, "feed": "same"},
     ],
     "svaricap": [{"Nx": 1}, {"Nx": 10, "guardRingType": "nwell", "guardRingDistance": 2}],
+    "moscap_n": [{}, {"width": 5, "length": 10}],
+    "moscap_p": [{}, {"width": 5, "length": 10}],
     # resistors
     "rsil": [{"width": 1.0, "length": 10.0}],
     "rppd": [{"width": 0.8, "length": 20.0}],
@@ -57,6 +56,11 @@ VARIATIONS = {
     "ntap1": [{"width": 2.0, "length": 2.0}],
     "sealring": [{"width": 500, "height": 500}],
     "guard_ring": [{"width": 10, "height": 10, "guardRingType": "nwell"}],
+    "isolbox": [
+        {},
+        {"width": 10, "length": 15, "contactRing": "U"},
+        {"width": 10, "length": 15, "wellWidth": "1.5u", "pwellBlockWidth": 2, "contactRing": "O"},
+    ],
     # bondpads
     # flipChip needs octagon or circle: with square the PCell prints a
     # warning, raises internally and hands back an EMPTY cell
@@ -87,7 +91,7 @@ def _label(name: str, kwargs: dict) -> str:
 
 def _plan(selected: list[str] | None) -> list[tuple[str, dict]]:
     """Cell name and kwargs for every variation to build, in name order."""
-    names = sorted(n for n in ihp.PDK.cells if n not in SKIP)
+    names = sorted(ihp.PDK.cells)
     if selected:
         unknown = sorted(set(selected) - set(names))
         if unknown:

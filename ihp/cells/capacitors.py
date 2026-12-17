@@ -14,6 +14,8 @@ from sg13g2_pycell_lib.ihp.cmim_code import cmim as cmimIHP
 from sg13g2_pycell_lib.ihp.cmomf_code import cmomf as cmomfIHP
 from sg13g2_pycell_lib.ihp.cmomi_code import cmomi as cmomiIHP
 from sg13g2_pycell_lib.ihp.geometry import GridFix
+from sg13g2_pycell_lib.ihp.moscap_n_code import moscap_n as moscap_nIHP
+from sg13g2_pycell_lib.ihp.moscap_p_code import moscap_p as moscap_pIHP
 from sg13g2_pycell_lib.ihp.rfcmim_code import rfcmim as rfcmimIHP
 from sg13g2_pycell_lib.ihp.SVaricap_code import SVaricap as SVaricapIHP
 from sg13g2_pycell_lib.ihp.utility_functions import CbCapCalc, eng_string_to_float
@@ -556,5 +558,133 @@ def svaricap(
     c.ports["e1"].orientation = 90
     c.ports["e2"].orientation = 270
     c.ports["e3"].orientation = 180
+
+    return c
+
+
+@gf.cell
+def moscap_n(
+    width: float = 1.0,
+    length: float = 1.0,
+) -> gf.Component:
+    """Create an NMOS capacitor layout.
+
+    This function generates a parametric MOS capacitor between the gate and
+    the P-substrate, with a substrate tap around it. Width and length are the
+    size of the gate.
+
+    Args:
+        width: Width of the capacitor in micrometers.
+        length: Length of the capacitor in micrometers, a multiple of 0.01 um
+            (the ports need an even width in nm).
+
+    Returns:
+        gdsfactory.Component: The generated NMOS capacitor layout, with
+        ports 'G' (top, gate) and 'SUB' (bottom, substrate tap) on Metal1.
+
+    Raises:
+        ValueError: If width or length is outside the technology limits, or
+            length is no multiple of 0.01 um.
+    """
+    check_limits(
+        "moscap_n",
+        [
+            ("width", width, tech_num("moscap_n_minW", 1e6), tech_num("moscap_n_maxW", 1e6), "um"),
+            ("length", length, tech_num("moscap_n_minL", 1e6), tech_num("moscap_n_maxL", 1e6), "um"),
+        ],
+    )
+    if abs(length * 100 - round(length * 100)) > 1e-6:
+        raise ValueError(f"moscap_n: length={length} um is no multiple of 0.01 um, the ports need an even width in nm")
+
+    params = {
+        "cdf_version": tech.techParams["CDFVersion"],  # not read by IHP code
+        "Display": "Selected",  # not read by IHP code
+        "model": tech.techParams["moscap_n_model"],  # not read by IHP code
+        "w": width * 1e-6,  # um to m
+        "l": length * 1e-6,  # um to m
+        "Wmin": tech_num("moscap_n_minW"),  # not read by IHP code
+        "Lmin": tech_num("moscap_n_minL"),  # not read by IHP code
+        "m": 1,  # Multiplier, not used for the layout
+        "trise": "",  # not read by IHP code
+    }
+
+    c = generate_gf_from_ihp(cell_name="moscap_n", cell_params=params, function_name=moscap_nIHP())
+
+    # add ports to the component
+    # both pins are on Metal1, so they are told apart by position
+    gf.add_ports.add_ports_from_boxes(
+        c,
+        pin_layer=(tech.LAYER.Metal1pin),
+        port_type="electrical",
+        ports_on_short_side=False,
+        auto_rename_ports=False,
+    )
+    bottom, top = sorted(c.ports, key=lambda port: port.center[1])
+    bottom.name, bottom.orientation = "SUB", 270
+    top.name, top.orientation = "G", 90
+
+    return c
+
+
+@gf.cell
+def moscap_p(
+    width: float = 1.0,
+    length: float = 1.0,
+) -> gf.Component:
+    """Create a PMOS capacitor layout.
+
+    This function generates a parametric MOS capacitor between the gate and
+    its N-well, with an N-well tap around it. Width and length are the size of
+    the gate.
+
+    Args:
+        width: Width of the capacitor in micrometers.
+        length: Length of the capacitor in micrometers, a multiple of 0.01 um
+            (the ports need an even width in nm).
+
+    Returns:
+        gdsfactory.Component: The generated PMOS capacitor layout, with
+        ports 'NW' (top, N-well tap) and 'G' (bottom, gate) on Metal1.
+
+    Raises:
+        ValueError: If width or length is outside the technology limits, or
+            length is no multiple of 0.01 um.
+    """
+    check_limits(
+        "moscap_p",
+        [
+            ("width", width, tech_num("moscap_p_minW", 1e6), tech_num("moscap_p_maxW", 1e6), "um"),
+            ("length", length, tech_num("moscap_p_minL", 1e6), tech_num("moscap_p_maxL", 1e6), "um"),
+        ],
+    )
+    if abs(length * 100 - round(length * 100)) > 1e-6:
+        raise ValueError(f"moscap_p: length={length} um is no multiple of 0.01 um, the ports need an even width in nm")
+
+    params = {
+        "cdf_version": tech.techParams["CDFVersion"],  # not read by IHP code
+        "Display": "Selected",  # not read by IHP code
+        "model": tech.techParams["moscap_p_model"],  # not read by IHP code
+        "w": width * 1e-6,  # um to m
+        "l": length * 1e-6,  # um to m
+        "Wmin": tech_num("moscap_p_minW"),  # not read by IHP code
+        "Lmin": tech_num("moscap_p_minL"),  # not read by IHP code
+        "m": 1,  # Multiplier, not used for the layout
+        "trise": "",  # not read by IHP code
+    }
+
+    c = generate_gf_from_ihp(cell_name="moscap_p", cell_params=params, function_name=moscap_pIHP())
+
+    # add ports to the component
+    # both pins are on Metal1, so they are told apart by position
+    gf.add_ports.add_ports_from_boxes(
+        c,
+        pin_layer=(tech.LAYER.Metal1pin),
+        port_type="electrical",
+        ports_on_short_side=False,
+        auto_rename_ports=False,
+    )
+    bottom, top = sorted(c.ports, key=lambda port: port.center[1])
+    bottom.name, bottom.orientation = "G", 270
+    top.name, top.orientation = "NW", 90
 
     return c

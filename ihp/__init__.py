@@ -64,7 +64,8 @@ connectivity = cast(
     ],
 )
 
-_cells = get_cells(cells)
+# only gf.cell functions, not helpers that return a Component (generate_gf_from_ihp)
+_cells = get_cells(cells, ignore_non_decorated=True)
 PDK = Pdk(
     name="IHP",
     cells=_cells,
